@@ -3,12 +3,19 @@
 
 from __future__ import annotations
 
+import runpy
+import sys
+from types import SimpleNamespace
+from unittest.mock import Mock, sentinel
+
 import numpy as np
 import pytest
 
 from policies.cosmos3 import client as cosmos3_client
 from policies.cosmos3.client import Cosmos3Client
+from robolab.constants import DEFAULT_TASK_SUBFOLDERS
 from robolab.eval.base_client import InferenceClient
+from robolab.registrations.droid import auto_env_registrations_jointpos
 
 
 class _Tensor:
@@ -48,6 +55,34 @@ def _client_without_connection() -> Cosmos3Client:
     client._image_h = 2
     client._image_w = 2
     return client
+
+
+@pytest.mark.parametrize(
+    "args, expected_dirs, expected_task",
+    [
+        ([], DEFAULT_TASK_SUBFOLDERS, None),
+        (["--task-dirs", "test_tasks"], ["test_tasks"], None),
+        (
+            ["--task-dirs", "test_tasks", "benchmark", "--task", "BananaInBowlTask"],
+            ["test_tasks", "benchmark"],
+            ["BananaInBowlTask"],
+        ),
+    ],
+)
+def test_cosmos3_runner_forwards_task_dirs(monkeypatch, args, expected_dirs, expected_task):
+    register = Mock()
+    monkeypatch.setattr(auto_env_registrations_jointpos, "auto_register_droid_envs", register)
+    monkeypatch.setitem(sys.modules, "isaaclab.app", SimpleNamespace(AppLauncher=Mock()))
+    monkeypatch.setitem(
+        sys.modules,
+        "robolab.registrations.droid.camera_presets",
+        SimpleNamespace(WRIST_LEFT_RIGHT_HEAD=sentinel.cameras),
+    )
+    monkeypatch.setattr(sys, "argv", ["run.py", *args])
+
+    runpy.run_module("policies.cosmos3.run")
+
+    register.assert_called_once_with(task_dirs=expected_dirs, task=expected_task, cameras=sentinel.cameras)
 
 
 def test_constructor_remote_uri_and_explicit_token_take_precedence(monkeypatch):
