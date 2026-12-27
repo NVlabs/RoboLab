@@ -37,7 +37,8 @@ class InferenceClient(ABC):
     """
 
     # Positive integers set a fixed replanning interval; None executes each
-    # returned chunk in full. horizon=1 is correct for single-action servers.
+    # returned chunk in full, as does an interval longer than the chunk.
+    # horizon=1 is correct for single-action servers.
     open_loop_horizon: int | None = 1
 
     def __init__(self) -> None:
@@ -310,8 +311,11 @@ class InferenceClient(ABC):
             raise ValueError("open_loop_horizon must be a positive integer or None")
         if env_id not in self._chunks:
             return True
-        if horizon is None:
-            horizon = len(self._chunks[env_id])
+        chunk_length = len(self._chunks[env_id])
+        if horizon is None or horizon > chunk_length:
+            # A server may return fewer actions than the replanning interval;
+            # replan when they run out instead of indexing past the chunk.
+            horizon = chunk_length
         return self._counters[env_id] >= horizon
 
     def _set_chunk(self, env_id: int, chunk: np.ndarray) -> None:

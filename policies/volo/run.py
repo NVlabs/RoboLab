@@ -35,7 +35,7 @@ parser.add_argument("--remote-token", "--remote_token", type=str, default=None,
 parser.add_argument("--open-loop-horizon", "--open_loop_horizon", type=int, default=8,
                     help=("Number of actions to execute from each predicted chunk before requesting a "
                           "new one (default: 8, the length of the grasp/place tool and hold chunks the "
-                          "VoLo proxy serves; a longer horizon indexes past the end of those chunks). "
+                          "VoLo proxy serves). "
                           "Pi0-family backends only."))
 
 from robolab.eval.runner import add_common_eval_args, run_evaluation  # noqa: E402
