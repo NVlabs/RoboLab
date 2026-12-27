@@ -529,6 +529,48 @@ class LeRobotExporter:
         except Exception:
             return 0.0
 
+    def _get_frame_timestamps(self, video_path: Path) -> list[float]:
+        """Presentation timestamps (seconds) of a video's frames in display order, read with ffprobe.
+
+        Returns an empty list if ffprobe is missing or fails.
+        """
+        cmd = [
+            "ffprobe", "-v", "error",
+            "-select_streams", "v:0",
+            "-show_entries", "packet=pts_time",
+            "-of", "csv=p=0",
+            str(video_path),
+        ]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            return []
+        if result.returncode != 0:
+            return []
+        try:
+            return sorted(float(line.split(",")[0]) for line in result.stdout.splitlines() if line.strip())
+        except ValueError:
+            return []
+
+    def _align_video_timestamps(self, camera_name: str, video_path: Path, segments: list[tuple[Path, int]]):
+        """Set each episode's from/to timestamp to the frame times of the concatenated video.
+
+        ffmpeg's concat demuxer starts a segment where the container duration of the previous
+        ones ends, which is not exactly n_frames / fps (the mp4 duration is rounded). LeRobot
+        looks up frame i of an episode at from_timestamp + i / fps with a 0.1 ms tolerance, so
+        offsets accumulated from n_frames / fps stop matching after the first episode.
+        """
+        frame_ts = self._get_frame_timestamps(video_path)
+        counts = [len(self._get_frame_timestamps(path)) for path, _ in segments]
+        if not frame_ts or 0 in counts or sum(counts) != len(frame_ts):
+            return  # keep the nominal timestamps, e.g. when ffprobe is not installed
+        start = 0
+        for (_, ep_idx), count in zip(segments, counts):
+            end = start + count
+            to_ts = frame_ts[end] if end < len(frame_ts) else frame_ts[-1] + 1.0 / self.fps
+            self._video_timestamps[(camera_name, ep_idx)] = (0, frame_ts[start], to_ts)
+            start = end
+
     def _reencode_to_avc1(self, src_path: Path, dst_path: Path, fps: float | None = None) -> bool:
         """Re-encode video to H.264 (avc1) yuv420p for LeRobot viewer / torchvision. Returns True on success."""
         fps = fps or self.fps
@@ -1044,6 +1086,7 @@ class LeRobotExporter:
                         0, 0.0, self._get_video_duration_seconds(out_path)
                     )
                 else:
+                    self._align_video_timestamps(camera_name, out_path, temp_paths)
                     print(f"  Concatenated {len(valid)} videos (avc1) -> {out_path.relative_to(self.lerobot_dir)}")
             finally:
                 try:
