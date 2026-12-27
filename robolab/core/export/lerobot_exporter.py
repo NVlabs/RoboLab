@@ -399,8 +399,9 @@ class LeRobotExporter:
     def _find_episode_videos(self, task_dir: Path, episode_idx: int, demo_name: str, run_idx: int | None = None):
         """Find video files for an episode.
 
-        For multi-env (run_idx is not None): demo_num is the env_id, videos are
-        named {instruction}_{run_idx}_env{env_id}.mp4 or with __camera suffix.
+        For per-run files (run_idx is not None): demo_num is the env_id, videos are
+        named {instruction}_{run_idx}_env{env_id}.mp4 or with __camera suffix. A run
+        with a single env has no env suffix: {instruction}_{run_idx}.mp4.
 
         For legacy (run_idx is None): videos are named {instruction}_{demo_num}.mp4
         or with __camera suffix.
@@ -466,14 +467,19 @@ class LeRobotExporter:
         # Fallback: combined viewport video
         if run_idx is not None:
             viewport_match = f"_{run_idx}_env{demo_num}_viewport"
+            # run_episode() drops the env suffix when the run has a single env
+            single_env_match = f"_{run_idx}_viewport" if demo_num == 0 else None
         else:
             viewport_match = None
+            single_env_match = None
         for video_file in task_dir.glob("*.mp4"):
             name = video_file.stem
             if "_viewport" not in name:
                 continue
             if run_idx is not None:
-                matched = viewport_match in name
+                matched = viewport_match in name or (
+                    single_env_match is not None and name.endswith(single_env_match)
+                )
             else:
                 matched = f"_{demo_num}" in name or name.endswith(f"_{demo_num}")
             if matched:
