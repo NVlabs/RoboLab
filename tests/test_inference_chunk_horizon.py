@@ -39,6 +39,13 @@ def test_fixed_horizon_replans_before_long_response_is_exhausted():
     assert client.calls == {0: 2}
 
 
+def test_fixed_horizon_replans_when_response_is_shorter_than_horizon():
+    client = ChunkClient(15, {0: [[10, 11], [20, 21, 22]]})
+    actions = [client.infer({}, 'task')['action'][0] for _ in range(5)]
+    assert actions == [10, 11, 20, 21, 22]
+    assert client.calls == {0: 2}
+
+
 def test_none_consumes_successive_chunks_of_different_lengths():
     client = ChunkClient(None, {0: [[10, 11], [20, 21, 22], [30]]})
     actions = [client.infer({}, 'task')['action'][0] for _ in range(6)]
