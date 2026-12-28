@@ -147,29 +147,40 @@ def regenerate_results(
     print(f"Regenerated results.json: {len(env_results)} environments")
 
 
+def _move_tree(source_dir: Path, output_dir: Path) -> None:
+    """Move everything under source_dir into output_dir, keeping the subfolder layout."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    for entry in source_dir.iterdir():
+        if entry.is_dir() and not entry.is_symlink():
+            _move_tree(entry, output_dir / entry.name)
+        else:
+            shutil.move(entry, output_dir / entry.name)
+
+    # Remove the empty source directory
+    try:
+        source_dir.rmdir()
+    except OSError:
+        pass  # Directory not empty or other error, ignore
+
+
 def move_env_folder(
     env_name: str,
     source_folder: Path,
     output_folder: Path,
 ) -> bool:
-    """Move an environment folder from source to output. Returns True if successful."""
+    """Move an environment folder from source to output. Returns True if successful.
+
+    Subfolders of the environment folder (e.g. the ``orchestration/`` artifacts of
+    the orchestrated runner) are moved along with its files.
+    """
     source_env_dir = (source_folder / env_name).resolve()
     output_env_dir = (output_folder / env_name).resolve()
 
     if not source_env_dir.exists():
         return False
 
-    output_env_dir.mkdir(parents=True, exist_ok=True)
-
-    for file in source_env_dir.iterdir():
-        if file.is_file():
-            shutil.move(file, output_env_dir / file.name)
-
-    # Remove the empty source directory
-    try:
-        source_env_dir.rmdir()
-    except OSError:
-        pass  # Directory not empty or other error, ignore
+    _move_tree(source_env_dir, output_env_dir)
 
     return True
 
