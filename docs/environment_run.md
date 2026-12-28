@@ -431,7 +431,7 @@ python policies/pi0_family/run.py --task BananaInBowlTask --instruction-type vag
 # Render with the path tracer (standalone viewport only; see Renderer Selection)
 python policies/pi0_family/run.py --task BananaInBowlTask --renderer pathtracing
 
-# Resume a previous run (skips completed episodes automatically)
+# Resume a previous evaluation
 python policies/pi0_family/run.py --output-folder-name 2026-01-24_15-35-59_pi05
 ```
 
@@ -441,7 +441,7 @@ python policies/pi0_family/run.py --output-folder-name 2026-01-24_15-35-59_pi05
 
 The built-in `run_eval.py` provides several features out of the box:
 
-- **Resumability** — If you provide `--output-folder-name` pointing to an existing run, completed tasks and episodes are automatically skipped. This makes it safe to restart interrupted evaluations.
+- **Resumability** — Use the same `--output-folder-name` and `--num-envs` to resume an interrupted evaluation. The evaluator skips complete batches and reruns any incomplete batch. Only the new results for that batch count toward the success rate and adaptive stopping rule.
 - **Trajectory metrics** — At the end of each episode, trajectory metrics (SPARC smoothness, path length, speed, joint tracking error) are computed from the HDF5 data and written directly into `episode_results.jsonl`. See [Data Storage — Episode Results](data.md#episode-results) for the full list.
 - **Error event extraction** — Error events (wrong object grabbed, gripper hit table, object dropped, etc.) are extracted from the episode log and recorded in the results.
 - **Video recording** — Two videos per episode: observation camera view and viewport camera view, saved to the task output directory.

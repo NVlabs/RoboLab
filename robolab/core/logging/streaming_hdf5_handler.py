@@ -120,6 +120,9 @@ class StreamingHDF5DatasetFileHandler(DatasetFileHandlerBase):
             if "data" in self._hdf5_file_stream:
                 self._hdf5_data_group = self._hdf5_file_stream["data"]
                 self._demo_count = len(self._hdf5_data_group)
+                self._hdf5_data_group.attrs["total"] = sum(
+                    demo.attrs.get("num_samples", 0) for demo in self._hdf5_data_group.values()
+                )
                 print(f"[StreamingHDF5] Loaded {self._demo_count} existing demos")
 
                 if "env_args" in self._hdf5_data_group.attrs:
@@ -243,6 +246,7 @@ class StreamingHDF5DatasetFileHandler(DatasetFileHandlerBase):
         # If episode already exists on disk (from a previous run), delete it
         if demo_name in self._hdf5_data_group:
             print(f"[StreamingHDF5] Episode '{demo_name}' already exists on disk. Deleting and recreating...")
+            self._hdf5_data_group.attrs["total"] -= self._hdf5_data_group[demo_name].attrs.get("num_samples", 0)
             del self._hdf5_data_group[demo_name]
             self._hdf5_file_stream.flush()
 

@@ -25,7 +25,7 @@ RoboLab supports running multiple parallel environments per task. The recording 
 
 > **Tip:** Prefer increasing `--num_envs` for more episodes. Only increase `--num-runs` (default 1) if you run out of GPU memory with the desired `num_envs`. For example, to run 24 episodes when only 12 fit in VRAM: `--num_envs 12 --num-runs 2`.
 
-The `episode_results.jsonl` tracks each env independently with a unique `episode` ID (`run_idx * num_envs + env_id`) and an `env_id` field. Each line is a self-contained JSON object (JSONL format) for safe append-only writes.
+Each line in `episode_results.jsonl` records one episode. Within a task, the `episode` ID is `run_idx * num_envs + env_id`.
 
 ## Output Directory Structure
 
@@ -172,7 +172,7 @@ The system tracks three main objects:
 ## Episode Results
 
 #### `episode_results.jsonl`
-The main results file, located at the top level of the output folder. Uses JSONL format (one JSON object per line) for safe append-only writes. Each line corresponds to one episode and contains task metadata, success/failure status, subtask scoring, trajectory metrics, and error events.
+The evaluator appends new episodes to this file in the output folder. Each row contains task metadata, success or failure, subtask scores, trajectory metrics, and error events. When you resume an evaluation, the latest result for each `(env_name, episode)` pair replaces any earlier results so the scores match the recordings.
 
 > **Note:** Legacy folders may contain `episode_results.json` (JSON array format). All analysis tools read both formats transparently.
 

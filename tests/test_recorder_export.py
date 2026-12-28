@@ -14,7 +14,9 @@ leaves and still write correct data.
 
 import h5py
 import numpy as np
+import pytest
 import torch
+from isaaclab.utils.datasets import EpisodeData
 
 from robolab.core.logging.streaming_hdf5_handler import StreamingHDF5DatasetFileHandler as Handler
 
@@ -41,3 +43,28 @@ def test_append_to_dataset_coerces_nontensor_leaves(tmp_path):
         pos = f["demo_0/initial_state/cameras/wrist/position"][()]
         assert pos.shape == (1, 3)
         np.testing.assert_allclose(pos[0], [1.0, 2.0, 3.0], rtol=1e-5)
+
+
+@pytest.mark.parametrize("second_finalized", [True, False])
+def test_resumed_recording_counts_replaced_demo_once(tmp_path, second_finalized):
+    path = tmp_path / "recording.hdf5"
+    with h5py.File(path, "w") as f:
+        data = f.create_group("data")
+        for index, length in enumerate((3, 5)):
+            demo = data.create_group(f"demo_{index}")
+            demo.create_dataset("actions", shape=(length, 7), dtype=np.float32)
+            demo.attrs["num_samples"] = length
+        data.attrs["total"] = 8 if second_finalized else 3
+
+    handler = Handler()
+    handler.create(str(path), gpu_info={})
+    episode = EpisodeData()
+    episode.data = {"actions": torch.zeros(2, 7)}
+    handler.append_data(episode, episode_index=1)
+    handler.end_episode(episode_index=1)
+    handler.close()
+
+    with h5py.File(path, "r") as f:
+        assert f["data/demo_0/actions"].shape == (3, 7)
+        assert f["data/demo_1/actions"].shape == (2, 7)
+        assert f["data"].attrs["total"] == 5

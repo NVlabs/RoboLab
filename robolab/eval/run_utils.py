@@ -45,6 +45,8 @@ def is_evaluation_complete(
         if run_index_offset != 0:
             raise ValueError("run_index_offset is not supported with adaptive sampling")
         successes, total = count_task_episodes(results, task)
+        if total % num_envs:
+            return False
         return not should_continue_sampling(
             k=successes, n=total, target_width=ci_pp_width, n_max=adaptive_max,
         )
