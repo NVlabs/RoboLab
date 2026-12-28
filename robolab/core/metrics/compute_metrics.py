@@ -344,8 +344,8 @@ def process_experiment_folder(
             failed_count += 1
             continue
 
-        # Get timestep from config
-        config_path = os.path.join(folder_path, folder_name, "env_cfg.json")
+        # Get timestep from the env_cfg.json saved next to the HDF5 file
+        config_path = os.path.join(os.path.dirname(hdf5_path), "env_cfg.json")
         dt = _load_timestep_from_config(config_path)
         if dt is None:
             dt = DEFAULT_DT
