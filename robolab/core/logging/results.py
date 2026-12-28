@@ -428,7 +428,7 @@ def summarize_timestep_errors(episode_results: list[dict], indent: str = "  ") -
     # Sort by count (descending)
     for error_type, count in sorted(error_counts.items(), key=lambda x: -x[1]):
         # For WRONG_OBJECT_GRABBED, show objects inline
-        if error_type == "WRONG_OBJECT_GRABBED" and wrong_object_counts:
+        if error_type == StatusCode.WRONG_OBJECT_GRABBED_FAILURE.name and wrong_object_counts:
             # Format objects: ('obj1', 'obj2') or ('obj1' x3, 'obj2' x2) for multiple episodes
             if total_episodes == 1:
                 # Single episode: just list object names
