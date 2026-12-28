@@ -240,14 +240,14 @@ def summarize_run(
     task_env: str,
     scene_output_dir: str,
     policy: str,
-    episode_results: dict,
+    episode_results: list[dict],
     episode_results_file: str,
     enable_subtask_progress: bool = False,
     timing: dict | None = None,
     instruction_type: str | list[str] | None = None,
     task_name: str | None = None,
     extra_fields: dict | None = None,
-) -> dict:
+) -> list[dict]:
     """Fold the outputs of :func:`run_episode` into ``episode_results``.
 
     For each env: writes its per-step log to ``log_{run_idx}_env{eid}.json``,
@@ -259,7 +259,7 @@ def summarize_run(
     ``extra_fields`` is merged into each summary (for variant-eval scripts
     that attach ``background``/``lighting``/etc.).
 
-    Returns the updated ``episode_results`` dict.
+    Returns the updated ``episode_results`` list.
     """
     # ``msgs`` is retained in the signature for backward compatibility with
     # existing eval callers but is no longer consumed: events come from the
@@ -299,6 +299,7 @@ def summarize_run(
         dump_results_to_file(log_file, log_obj, append=False)
         per_env_events[eid] = _tally_events(events)
 
+    summaries = []
     for r in env_results:
         env_id = r["env_id"]
         traj_data = load_demo_data(hdf5_path, f"demo_{env_id}")
@@ -331,10 +332,6 @@ def summarize_run(
             final_score=final_score,
         )
 
-        episode_results = update_experiment_results(
-            run_summary=run_summary,
-            episode_results=episode_results,
-            episode_results_file=episode_results_file,
-        )
+        summaries.append(run_summary)
 
-    return episode_results
+    return update_experiment_results(summaries, episode_results_file, episode_results)

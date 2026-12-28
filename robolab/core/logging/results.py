@@ -8,7 +8,9 @@ import math
 import os
 import re
 import statistics
+import tempfile
 from collections import Counter
+from contextlib import contextmanager
 
 import h5py
 from scipy.stats import beta as scipy_beta
@@ -601,41 +603,84 @@ def extract_initial_state_info(info, type="rigid_object"):
 # Experiment Functions
 # ============================================================================
 
+@contextmanager
+def _results_lock(path: str):
+    """Lock a stable file since a resumed batch can replace the JSONL file."""
+    import fcntl
+
+    with open(f"{path}.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _replace_episode_results(path: str, rows: list[dict]):
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(path)) as tmp:
+        staged = os.path.join(tmp, "episode_results.jsonl")
+        save_episode_results_jsonl(staged, rows)
+        os.replace(staged, path)
+
+
+def _latest_episodes(rows: list[dict]) -> list[dict]:
+    return list({(row["env_name"], row["episode"]): row for row in rows}.values())
+
+
 def init_experiment(output_dir: str) -> tuple[str, list[dict]]:
     """Initialize or load existing experiment results."""
     episode_results_file = os.path.join(output_dir, "episode_results.jsonl")
 
-    # Load existing results (supports both .jsonl and legacy .json)
-    episode_results = load_episode_results(output_dir)
+    if os.path.exists(episode_results_file):
+        with _results_lock(episode_results_file):
+            saved = load_jsonl(episode_results_file)
+            episode_results = _latest_episodes(saved)
+            with open(episode_results_file, "rb") as stream:
+                if stream.seek(0, os.SEEK_END):
+                    stream.seek(-1, os.SEEK_END)
+                missing_newline = stream.read(1) not in (b"", b"\n")
+            if missing_newline or len(episode_results) < len(saved):
+                _replace_episode_results(episode_results_file, episode_results)
+    else:
+        episode_results = _latest_episodes(load_episode_results(output_dir))
     if episode_results:
         print(f"Loaded {len(episode_results)} existing results from {output_dir}.")
 
     return episode_results_file, episode_results
 
 
-def update_experiment_results(run_summary: dict, episode_results_file: str, episode_results: list[dict] = None):
+def update_experiment_results(
+    run_summary: dict | list[dict] | None,
+    episode_results_file: str,
+    episode_results: list[dict] | None = None,
+):
+    """Save a run, replacing any earlier results for the same task and episode IDs."""
     if run_summary is None:
         return episode_results
 
     if episode_results is None:
         episode_results = []
 
-    # Print result
-    succ = run_summary.get('success', None)
-    env_name = run_summary.get('env_name', None)
-    episode = run_summary.get('episode', None)
+    batch = [run_summary] if isinstance(run_summary, dict) else run_summary
+    for row in batch:
+        color = GREEN if row.get("success") else RED
+        details = ", ".join(f"{k}: {v}" for k, v in row.items() if k not in ("env_name", "episode"))
+        print(f"{color}{row['env_name']}_{row['episode']} complete:{RESET}", details)
 
-    run_name = f"{env_name}_{episode}"
-    if succ:
-        print(f"{GREEN}{run_name} complete:{RESET}", ", ".join([f"{k}: {v}" for k, v in run_summary.items() if k not in ("env_name", "episode")]))
-    else:
-        print(f"{RED}{run_name} complete:{RESET}", ", ".join([f"{k}: {v}" for k, v in run_summary.items() if k not in ("env_name", "episode")]))
+    keys = {(row["env_name"], row["episode"]) for row in batch}
+    rerun = any((row["env_name"], row["episode"]) in keys for row in episode_results)
+    with _results_lock(episode_results_file):
+        has_jsonl = os.path.exists(episode_results_file)
+        if rerun or (episode_results and not has_jsonl):
+            # Another worker may have finished a different run since we started.
+            saved = load_jsonl(episode_results_file) if has_jsonl else episode_results
+            updated = _latest_episodes(saved + batch)
+            _replace_episode_results(episode_results_file, updated)
+            return updated
 
-    # Record results by episode to file
-    episode_results.append(run_summary)
-    append_episode_to_jsonl(episode_results_file, run_summary)
+        for row in batch:
+            append_episode_to_jsonl(episode_results_file, row)
+            episode_results.append(row)
 
     return episode_results
+
 
 def dump_results_to_file(result_file: str, data: dict | list, append: bool = False):
     """Save results data to a JSON file, optionally appending to existing data."""
